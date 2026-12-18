@@ -1,11 +1,15 @@
 {
   "files": {
-    "index.js": "c245a2a703b7764072721d4e315c9c3a3ffd28960f7ccd2a524518d4befa863c",
+    "index.js": "398d7906376edaa87dad2efb7fd2ae83c5bfc66a502fdc17ec640455add5982f",
     "module.json": "741bee13b95c97b4528705fefaf08fddd0b2457217b7e7d7121fd1580dbeb2e1",
     "README.md": "54b3fa16a55121e1ae0457624d9f7a4962fe280e9fc536801442d8817f6e4af4",
     "module_settings_migrator.js": "3c3e69cb7b8e822650f8d31fdc0aafe8452a2ada21a99ba0b3909eee1b64c080",
     "card-fragments.json": "ad8c0979847067d77e3cef982b2a55e5f75153a2acba067cd485450e05086e4e",
-    "ui.html": "eb664c295c0d7b3d7a64c80047338c13e3142f5f5ada3fe18dfc44cbada0c17a"
+    "ui.html": "eb664c295c0d7b3d7a64c80047338c13e3142f5f5ada3fe18dfc44cbada0c17a",
+    "config.json": {
+      "hash": "0488c1b7c7ded538fda1adca4b6a38586c068bdb86a0b35095ccaaf61acbe79b",
+      "overwrite": false
+    }
   },
   "defs": {
     "C_USE_ITEM": 3,

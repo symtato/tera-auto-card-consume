@@ -102,6 +102,22 @@ module.exports = function AutoCardConsume(mod) {
     let useVersion = 3; // replaced by the version that actually hooks
     let eating = false;
     let autoTimer = null;
+    const stackTimers = new Set();
+
+    function cancelEating() {
+        clearTimeout(autoTimer);
+        for (const timer of stackTimers) clearTimeout(timer);
+        stackTimers.clear();
+        eating = false;
+    }
+
+    function setEnabled(on) {
+        enabled = on;
+        if (!on) {
+            cancelEating();
+            stopBoxes('mod disabled');
+        }
+    }
     const sentDbids = new Map(); // dbid -> {at, tries}; expires so failed consumes retry, capped
     const retryMs = (config.autoRetryMs || 2000);
     let learnNext = false;
@@ -136,7 +152,7 @@ module.exports = function AutoCardConsume(mod) {
     const inventory = new Map();
 
     const versions = Object.assign(
-        { C_USE_ITEM: 3, S_ITEMLIST: 6 },
+        { C_USE_ITEM: 3, S_ITEMLIST: 4 },
         config.versions || {}
     );
 
@@ -259,10 +275,10 @@ module.exports = function AutoCardConsume(mod) {
         if (debug || learnNext) {
             log('C_USE_ITEM', JSON.stringify({
                 id: event.id,
-                dbid: String(event.dbid),
+                dbid: event.dbid,
                 amount: event.amount,
                 stack: inventory.get(String(event.dbid)) || null,
-            }));
+            }, (_, value) => typeof value === 'bigint' ? value.toString() : value));
         }
 
         if (learnNext) {
@@ -451,6 +467,7 @@ module.exports = function AutoCardConsume(mod) {
     }
 
     function eatAll(manual, onlyDbid) {
+        if (!enabled || (!manual && !autoEat)) return;
         // The server rejects consumes in combat; sending anyway
         // burns the attempt cap and the stack gets given up on
         // (reported 2026-12-14). Wait it out instead.
@@ -490,7 +507,8 @@ module.exports = function AutoCardConsume(mod) {
         if (autoEat) log(`Consuming ${stacks.length} card stack(s)...`);
         else message(`Consuming ${stacks.length} card stack(s)...`);
         stacks.forEach((item, i) => {
-            setTimeout(() => {
+            const timer = setTimeout(() => {
+                stackTimers.delete(timer);
                 const prev = sentDbids.get(String(item.dbid));
                 const tries = (prev ? prev.tries : 0) + 1;
                 // The server rejects a consume larger than the collection
@@ -522,6 +540,7 @@ module.exports = function AutoCardConsume(mod) {
                     }
                 }
             }, i * 150);
+            stackTimers.add(timer);
         });
     }
 
@@ -549,7 +568,7 @@ module.exports = function AutoCardConsume(mod) {
         // on disarm; the pause is never persisted (see persist()).
         rawPausedAutoEat = autoEat;
         autoEat = false;
-        clearTimeout(autoTimer);
+        cancelEating();
         let packets = 0;
         const candidates = [];
         message(`Raw packet log armed for ${seconds}s. Auto-consume paused until it disarms. Open your card collection window and hover card stacks in your inventory now.`);
@@ -597,10 +616,15 @@ module.exports = function AutoCardConsume(mod) {
         if (!config.debug) debug = false;
     }
 
-    function setAutoEat(on) {
+    function updateAutoEat(on) {
         autoEat = on;
+        if (!on) cancelEating();
         // A manual toggle during a capture wins over the restore value.
         if (rawPausedAutoEat !== null) rawPausedAutoEat = on;
+    }
+
+    function setAutoEat(on) {
+        updateAutoEat(on);
         persist();
         message(`Auto-consume ${autoEat ? 'enabled: card stacks will be eaten as they appear' : 'disabled'}.`);
         if (autoEat) eatAll();
@@ -763,7 +787,7 @@ module.exports = function AutoCardConsume(mod) {
         message('Card Boxes detected in inventory [Open All]');
     }
     function openAllBoxes() {
-        if (openingBoxes) return;
+        if (!enabled || openingBoxes) return;
         if (!useTemplate) {
             message('No item-use template yet this session: use any item once, then click [Open All] again.');
             boxPrompted = false;
@@ -792,7 +816,10 @@ module.exports = function AutoCardConsume(mod) {
         // Jump straight into eating the fragments that just landed.
         // Clear in-flight marks from any consume sent during opening.
         for (const sent of sentDbids.values()) sent.at = 0;
-        if (enabled && autoEat && useTemplate) setTimeout(eatAll, 100);
+        if (enabled && autoEat && useTemplate) {
+            clearTimeout(autoTimer);
+            autoTimer = setTimeout(eatAll, 100);
+        }
     }
     function openNextBox() {
         if (!openingBoxes) return;
@@ -831,6 +858,7 @@ module.exports = function AutoCardConsume(mod) {
         mod.hook('S_REQUEST_CONTRACT', '*', (event) => {
             if (!openingBoxes || event.type !== 53) return;
             mod.hookOnce('S_GACHA_START', 'raw', () => {
+                if (!openingBoxes) return;
                 gachaContract = event.id;
                 openNextBox();
                 return false; // suppress the roulette window
@@ -864,8 +892,8 @@ module.exports = function AutoCardConsume(mod) {
 
     // Settings registry shared by the chat panel and GUI window.
     const settingDefs = [
-        ['enabled', 'Mod enabled', () => enabled, (v) => { enabled = v; }],
-        ['autoEat', 'Auto-consume card stacks', () => autoEat, (v) => { autoEat = v; }],
+        ['enabled', 'Mod enabled', () => enabled, setEnabled],
+        ['autoEat', 'Auto-consume card stacks', () => autoEat, updateAutoEat],
         ['confirmRare', 'Ask before consuming rare stacks', () => confirmRare, (v) => { confirmRare = v; }],
         ['collectionExport', 'Export collection to log at login', () => collectionExport, (v) => { collectionExport = v; }],
         ['leftoverReporting', 'Report leftover stacks', () => leftoverReporting, (v) => { leftoverReporting = v; }],
@@ -976,7 +1004,7 @@ module.exports = function AutoCardConsume(mod) {
         } catch (e) { /* window closed */ }
     }
     // Poll the page for toggle clicks (see ui/index.html).
-    setInterval(() => {
+    const uiTimer = setInterval(() => {
         if (!ui || !ui.window) return;
         try {
             ui.window.webContents.executeJavaScript(
@@ -1052,12 +1080,12 @@ module.exports = function AutoCardConsume(mod) {
         mod.command.add('autocard', typed((arg, arg2, arg3) => {
             switch ((arg || '').toLowerCase()) {
                 case 'on':
-                    enabled = true;
+                    setEnabled(true);
                     persist();
                     message('Auto Card Consume enabled.');
                     break;
                 case 'off':
-                    enabled = false;
+                    setEnabled(false);
                     persist();
                     message('Auto Card Consume disabled.');
                     break;
@@ -1124,6 +1152,11 @@ module.exports = function AutoCardConsume(mod) {
     }
 
     this.destructor = () => {
+        enabled = false;
+        cancelEating();
+        openingBoxes = false;
+        clearTimeout(boxTimer);
+        clearInterval(uiTimer);
         disarmRawLog();
         if (ui) { try { ui.close(); } catch (err) { /* already closed */ } ui = null; }
     };

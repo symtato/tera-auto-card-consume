@@ -4,7 +4,7 @@
   "enabled": true,
   "versions": {
     "C_USE_ITEM": 3,
-    "S_ITEMLIST": 6
+    "S_ITEMLIST": 4
   },
   "autoRetryMs": 5000,
   "autoEat": true,
