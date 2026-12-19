@@ -1,11 +1,11 @@
 {
   "files": {
-    "index.js": "90270fa23b8ff65b3cdd081f92707a2250c1732efb5a1d592556e727089b6d58",
-    "module.json": "e5465bffcbd05393eefcee9324c2ecc1fe73ead3cdadef89abb6586412844ca6",
+    "index.js": "200704dc1c8cf8140f256a5e9b269934dd840a34883d925efcfcd227b20560b0",
+    "module.json": "87d49065c41b8ca22b336ad86b2498b772c0bd6aa7fbc006d12067832f58305c",
     "README.md": "54b3fa16a55121e1ae0457624d9f7a4962fe280e9fc536801442d8817f6e4af4",
     "module_settings_migrator.js": "3c3e69cb7b8e822650f8d31fdc0aafe8452a2ada21a99ba0b3909eee1b64c080",
     "card-fragments.json": "ad8c0979847067d77e3cef982b2a55e5f75153a2acba067cd485450e05086e4e",
-    "ui.html": "2585d015585f0520403d9e83c05f45ee01c2831fea60072d549ca50de708faa8",
+    "ui.html": "4aca5d6ee773af252ac1db990323d175898f7e0a6b4a0627477a0f35a8af884d",
     "config.json": {
       "hash": "0488c1b7c7ded538fda1adca4b6a38586c068bdb86a0b35095ccaaf61acbe79b",
       "overwrite": false
