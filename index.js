@@ -789,14 +789,22 @@ module.exports = function AutoCardConsume(mod) {
     let currentBoxId = 0;
     let switchingBoxType = false;
     let expectedCancels = 0; // our own C_GACHA_CANCELs awaiting S_CANCEL_CONTRACT
+    let exhaustedBoxIds = new Set(); // types the server cancelled on: gone even if the map still shows them
+    let pendingBoxUse = { id: 0, at: 0 }; // C_USE_ITEM sent, contract not started yet
     let boxTimer = null;
 
     function boxesInInventory() {
         return [...inventory.values()].filter((item) => boxIds.has(item.id));
     }
+    function logBoxState(where) {
+        // dbids are BigInt: JSON.stringify(boxes) throws and kills the
+        // caller (v1.7.5 diagnostic bug). Log id x amount only.
+        const boxes = boxesInInventory().map((b) => `${b.id}x${b.amount}`).join(',');
+        log(`${where} boxes=[${boxes}] current=${currentBoxId} contract=${gachaContract} exhausted=[${[...exhaustedBoxIds].join(',')}]`);
+    }
     function checkBoxes() {
         const boxes = boxesInInventory();
-        log(`openNextBox boxes=${JSON.stringify(boxes)} current=${currentBoxId} contract=${gachaContract}`);
+        if (boxes.length || openingBoxes) logBoxState('checkBoxes');
         if (!boxes.length) { boxPrompted = false; return; }
         if (!enabled || !askOpenBoxes || boxPrompted || openingBoxes) return;
         boxPrompted = true;
@@ -812,6 +820,7 @@ module.exports = function AutoCardConsume(mod) {
         if (!boxesInInventory().length) { message('No card boxes in inventory.'); return; }
         openingBoxes = true;
         boxesOpened = 0;
+        exhaustedBoxIds = new Set();
         message('Opening all card boxes...');
         openNextBox();
     }
@@ -840,8 +849,12 @@ module.exports = function AutoCardConsume(mod) {
     function openNextBox() {
         if (!openingBoxes) return;
         clearTimeout(boxTimer);
-        const boxes = boxesInInventory();
-        log(`openNextBox boxes=${JSON.stringify(boxes)} current=${currentBoxId} contract=${gachaContract}`);
+        // A type the server cancelled on is exhausted even if the map
+        // still shows its stack at a stale amount (reported
+        // 2026-12-18: kept retrying the first stack, ignoring the
+        // next set). Only non-exhausted stacks count as remaining.
+        const boxes = boxesInInventory().filter((b) => !exhaustedBoxIds.has(b.id));
+        logBoxState('openNextBox');
         if (!boxes.length) {
             // Inventory map can transiently lose stacks during loot
             // updates (reported 2026-12-18: stopped after 1 of 5).
@@ -856,6 +869,7 @@ module.exports = function AutoCardConsume(mod) {
         // runs out, cancel it and start the next type so one click
         // opens every type.
         if (gachaContract && !boxes.some((b) => b.id === currentBoxId)) {
+            if (currentBoxId) exhaustedBoxIds.add(currentBoxId);
             // Our own cancel: ignore the S_CANCEL_CONTRACT it triggers
             // (it stopped the sequence, verified 2026-12-16) and
             // suppress the empty gacha window that follows.
@@ -867,7 +881,15 @@ module.exports = function AutoCardConsume(mod) {
             try { mod.toServer('C_GACHA_TRY', 2, { id: gachaContract, amount: 1 }); }
             catch (e) { try { mod.toServer('C_GACHA_TRY', 1, { id: gachaContract }); } catch (e2) { /* */ } }
         } else {
+            // A cancel can beat the queued GACHA_END recheck, landing
+            // us here twice for the same next type. Don't send a
+            // second C_USE_ITEM while the first contract is pending.
+            if (pendingBoxUse.id === boxes[0].id && Date.now() - pendingBoxUse.at < 2000) {
+                boxTimer = setTimeout(openNextBox, 750);
+                return;
+            }
             currentBoxId = boxes[0].id;
+            pendingBoxUse = { id: boxes[0].id, at: Date.now() };
             const event = Object.assign({}, useTemplate, {
                 id: boxes[0].id, dbid: 0n, amount: 1,
             });
@@ -883,6 +905,7 @@ module.exports = function AutoCardConsume(mod) {
         mod.hook('S_REQUEST_CONTRACT', '*', (event) => {
             if (!openingBoxes || event.type !== 53) return;
             mod.hookOnce('S_GACHA_START', 'raw', () => {
+                pendingBoxUse = { id: 0, at: 0 };
                 gachaContract = event.id;
                 openNextBox();
                 return false; // suppress the roulette window
@@ -903,6 +926,7 @@ module.exports = function AutoCardConsume(mod) {
             // If boxes remain, start the next type instead of stopping.
             // Map may not show remaining boxes yet at cancel time
             // (log 2026-12-18: cancel 126ms after loot). Recheck.
+            if (currentBoxId) exhaustedBoxIds.add(currentBoxId);
             currentBoxId = 0;
             clearTimeout(boxTimer);
             boxTimer = setTimeout(openNextBox, 750);
@@ -1007,7 +1031,7 @@ module.exports = function AutoCardConsume(mod) {
     // NGSP's panel. Guarded so console-mode installs still load.
     // The Toolbox updater does not reliably refresh/add UI files,
     // so the page ships inside index.js and is written out on load.
-    const UI_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Auto Card Consume</title>\n<style>\n  body { background:#1e2126; color:#e8e8e8; font-family:Segoe UI, sans-serif; margin:0; }\n  header { background:#2c2f33; padding:10px 14px; font-size:17px; font-weight:600; }\n  nav { display:flex; background:#23262b; }\n  nav button { flex:1; background:none; border:none; color:#b9bbbe; padding:10px; font-size:14px; cursor:pointer; border-bottom:3px solid transparent; }\n  nav button.active { color:#fff; border-bottom-color:#7cfc00; }\n  section { display:none; padding:14px; }\n  section.active { display:block; }\n  .row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #33373d; }\n  .toggle { background:#4f545c; color:#fff; border:none; border-radius:12px; padding:4px 14px; cursor:pointer; min-width:64px; }\n  .toggle.on { background:#43b581; }\n  h3 { color:#fff; font-weight:bold; margin:0; font-size:15px; }\n  .cat { border:1px solid #33373d; border-radius:8px; margin:14px 0; overflow:hidden; }\n  .cat h3 { background:#2c2f33; padding:8px 12px; border-bottom:1px solid #33373d; }\n  .cat .stat { padding:7px 12px; }\n  .cat .stat + .stat { border-top:1px solid #26292e; }\n  #ver { font-size:12px; color:#8e9297; font-weight:normal; }\n  .stat { display:flex; justify-content:space-between; padding:3px 0; }\n  .rare { color:#4da6ff; } .superior { color:#ffa500; } .uncommon { color:#7cfc00; }\n  code { background:#2c2f33; padding:1px 6px; border-radius:4px; }\n  .cmd { padding:6px 0; border-bottom:1px solid #33373d; }\n  .empty { color:#8e9297; }\n</style>\n</head>\n<body>\n<header>Auto Card Consume <span id=\"ver\">v1.7.5</span></header>\n<nav>\n  <button data-tab=\"settings\" class=\"active\">Settings</button>\n  <button data-tab=\"stats\">Session Stats</button>\n  <button data-tab=\"about\">About</button>\n</nav>\n<section id=\"settings\" class=\"active\"></section>\n<section id=\"stats\"></section>\n<section id=\"about\">\n  <div class=\"cmd\"><code>/8 eat</code> / <code>/8 eat off</code> \u2014 auto-consume card stacks as they appear (on by default)</div>\n  <div class=\"cmd\"><code>/8 eatcards</code> \u2014 consume every card stack in inventory now</div>\n  <div class=\"cmd\"><code>/8 autocard settings</code> \u2014 settings panel in proxy chat with clickable buttons</div>\n  <div class=\"cmd\"><code>/8 autocard ui</code> \u2014 open this window</div>\n  <div class=\"cmd\"><code>/8 rare yes</code> / <code>/8 rare no</code> \u2014 answer a rare-stack prompt by typing</div>\n  <div class=\"cmd\"><code>/8 autocard</code> \u2014 status</div>\n  <div class=\"cmd\"><code>/8 autocard on</code> / <code>off</code> \u2014 enable/disable the mod</div>\n  <div class=\"cmd\"><code>/8 autocard auto on|off</code> \u2014 alias of <code>/8 eat</code></div>\n  <div class=\"cmd\"><code>/8 autocard eat</code> \u2014 alias of <code>/8 eatcards</code></div>\n  <div class=\"cmd\"><code>/8 autocard learn</code> \u2014 record the next used item's id as a card</div>\n  <div class=\"cmd\"><code>/8 autocard cards</code> \u2014 list known card item ids</div>\n  <div class=\"cmd\"><code>/8 autocard forget &lt;id&gt;</code> \u2014 remove a learned card id</div>\n  <div class=\"cmd\"><code>/8 autocard debug [seconds]</code> \u2014 raw packet capture</div>\n  <div class=\"cmd\"><code>/8 autocard debuglogin</code> \u2014 capture packets at next login</div>\n</section>\n<script>\n  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {\n    document.querySelectorAll('nav button, section').forEach(el => el.classList.remove('active'));\n    b.classList.add('active');\n    document.getElementById(b.dataset.tab).classList.add('active');\n  });\n  // The mod pushes state by calling __renderState directly and\n  // polls __pending for toggle clicks: tera-mod-ui's IPC handshake\n  // does not reach the mod on Ascendant's Toolbox build.\n  window.__pending = [];\n  window.__renderState = (state) => {\n    if (state.version) document.getElementById('ver').textContent = 'v' + state.version;\n    const s = document.getElementById('settings');\n    s.innerHTML = '';\n    state.settings.forEach((def, i) => {\n      const row = document.createElement('div'); row.className = 'row';\n      const label = document.createElement('span'); label.textContent = def.label;\n      const btn = document.createElement('button');\n      btn.className = 'toggle' + (def.value ? ' on' : '');\n      btn.textContent = def.value ? 'ON' : 'OFF';\n      btn.onclick = () => window.__pending.push([i, !def.value]);\n      row.append(label, btn); s.append(row);\n    });\n    const st = document.getElementById('stats');\n    st.innerHTML = '';\n    if (!state.stats.length) { st.innerHTML = '<p class=\"empty\">No cards consumed yet this session.</p>'; return; }\n    let lastCat = '', box = null;\n    state.stats.forEach(entry => {\n      if (entry.category !== lastCat) {\n        lastCat = entry.category;\n        box = document.createElement('div'); box.className = 'cat';\n        const h = document.createElement('h3'); h.textContent = lastCat;\n        box.append(h); st.append(box);\n      }\n      const row = document.createElement('div'); row.className = 'stat';\n      const name = document.createElement('span');\n      name.textContent = entry.name + ' (' + entry.rarity + ')';\n      if (entry.rarity !== 'Common') name.className = entry.rarity.toLowerCase();\n      const amt = document.createElement('span'); amt.textContent = entry.amount + 'x';\n      row.append(name, amt); box.append(row);\n    });\n  };\n</script>\n</body>\n</html>\n";
+    const UI_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Auto Card Consume</title>\n<style>\n  body { background:#1e2126; color:#e8e8e8; font-family:Segoe UI, sans-serif; margin:0; }\n  header { background:#2c2f33; padding:10px 14px; font-size:17px; font-weight:600; }\n  nav { display:flex; background:#23262b; }\n  nav button { flex:1; background:none; border:none; color:#b9bbbe; padding:10px; font-size:14px; cursor:pointer; border-bottom:3px solid transparent; }\n  nav button.active { color:#fff; border-bottom-color:#7cfc00; }\n  section { display:none; padding:14px; }\n  section.active { display:block; }\n  .row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #33373d; }\n  .toggle { background:#4f545c; color:#fff; border:none; border-radius:12px; padding:4px 14px; cursor:pointer; min-width:64px; }\n  .toggle.on { background:#43b581; }\n  h3 { color:#fff; font-weight:bold; margin:0; font-size:15px; }\n  .cat { border:1px solid #33373d; border-radius:8px; margin:14px 0; overflow:hidden; }\n  .cat h3 { background:#2c2f33; padding:8px 12px; border-bottom:1px solid #33373d; }\n  .cat .stat { padding:7px 12px; }\n  .cat .stat + .stat { border-top:1px solid #26292e; }\n  #ver { font-size:12px; color:#8e9297; font-weight:normal; }\n  .stat { display:flex; justify-content:space-between; padding:3px 0; }\n  .rare { color:#4da6ff; } .superior { color:#ffa500; } .uncommon { color:#7cfc00; }\n  code { background:#2c2f33; padding:1px 6px; border-radius:4px; }\n  .cmd { padding:6px 0; border-bottom:1px solid #33373d; }\n  .empty { color:#8e9297; }\n</style>\n</head>\n<body>\n<header>Auto Card Consume <span id=\"ver\">v1.7.6</span></header>\n<nav>\n  <button data-tab=\"settings\" class=\"active\">Settings</button>\n  <button data-tab=\"stats\">Session Stats</button>\n  <button data-tab=\"about\">About</button>\n</nav>\n<section id=\"settings\" class=\"active\"></section>\n<section id=\"stats\"></section>\n<section id=\"about\">\n  <div class=\"cmd\"><code>/8 eat</code> / <code>/8 eat off</code> \u2014 auto-consume card stacks as they appear (on by default)</div>\n  <div class=\"cmd\"><code>/8 eatcards</code> \u2014 consume every card stack in inventory now</div>\n  <div class=\"cmd\"><code>/8 autocard settings</code> \u2014 settings panel in proxy chat with clickable buttons</div>\n  <div class=\"cmd\"><code>/8 autocard ui</code> \u2014 open this window</div>\n  <div class=\"cmd\"><code>/8 rare yes</code> / <code>/8 rare no</code> \u2014 answer a rare-stack prompt by typing</div>\n  <div class=\"cmd\"><code>/8 autocard</code> \u2014 status</div>\n  <div class=\"cmd\"><code>/8 autocard on</code> / <code>off</code> \u2014 enable/disable the mod</div>\n  <div class=\"cmd\"><code>/8 autocard auto on|off</code> \u2014 alias of <code>/8 eat</code></div>\n  <div class=\"cmd\"><code>/8 autocard eat</code> \u2014 alias of <code>/8 eatcards</code></div>\n  <div class=\"cmd\"><code>/8 autocard learn</code> \u2014 record the next used item's id as a card</div>\n  <div class=\"cmd\"><code>/8 autocard cards</code> \u2014 list known card item ids</div>\n  <div class=\"cmd\"><code>/8 autocard forget &lt;id&gt;</code> \u2014 remove a learned card id</div>\n  <div class=\"cmd\"><code>/8 autocard debug [seconds]</code> \u2014 raw packet capture</div>\n  <div class=\"cmd\"><code>/8 autocard debuglogin</code> \u2014 capture packets at next login</div>\n</section>\n<script>\n  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {\n    document.querySelectorAll('nav button, section').forEach(el => el.classList.remove('active'));\n    b.classList.add('active');\n    document.getElementById(b.dataset.tab).classList.add('active');\n  });\n  // The mod pushes state by calling __renderState directly and\n  // polls __pending for toggle clicks: tera-mod-ui's IPC handshake\n  // does not reach the mod on Ascendant's Toolbox build.\n  window.__pending = [];\n  window.__renderState = (state) => {\n    if (state.version) document.getElementById('ver').textContent = 'v' + state.version;\n    const s = document.getElementById('settings');\n    s.innerHTML = '';\n    state.settings.forEach((def, i) => {\n      const row = document.createElement('div'); row.className = 'row';\n      const label = document.createElement('span'); label.textContent = def.label;\n      const btn = document.createElement('button');\n      btn.className = 'toggle' + (def.value ? ' on' : '');\n      btn.textContent = def.value ? 'ON' : 'OFF';\n      btn.onclick = () => window.__pending.push([i, !def.value]);\n      row.append(label, btn); s.append(row);\n    });\n    const st = document.getElementById('stats');\n    st.innerHTML = '';\n    if (!state.stats.length) { st.innerHTML = '<p class=\"empty\">No cards consumed yet this session.</p>'; return; }\n    let lastCat = '', box = null;\n    state.stats.forEach(entry => {\n      if (entry.category !== lastCat) {\n        lastCat = entry.category;\n        box = document.createElement('div'); box.className = 'cat';\n        const h = document.createElement('h3'); h.textContent = lastCat;\n        box.append(h); st.append(box);\n      }\n      const row = document.createElement('div'); row.className = 'stat';\n      const name = document.createElement('span');\n      name.textContent = entry.name + ' (' + entry.rarity + ')';\n      if (entry.rarity !== 'Common') name.className = entry.rarity.toLowerCase();\n      const amt = document.createElement('span'); amt.textContent = entry.amount + 'x';\n      row.append(name, amt); box.append(row);\n    });\n  };\n</script>\n</body>\n</html>\n";
     try { require('fs').writeFileSync(require('path').join(mod.info.path, 'ui.html'), UI_HTML); } catch (e) { /* read-only install */ }
     let ui = null;
     function uiState() {
