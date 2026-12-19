@@ -177,7 +177,7 @@ to the Toolbox log:
   (consumed or removed); dropping it from tracking.` — a stack the
   module tried to eat vanished from a fresh inventory dump.
 
-Stacks that overshoot a completion report the leftovers (`— 3 fragment(s) left over`), and stacks for already-completed cards are flagged once per session instead of being silently skipped. At login, the full collection is exported to the Toolbox log (not chat), grouped by card type and alphabetical within each group, one line per card with all rarities, e.g. `Akalath Travan (Monster) Common 7/20, Uncommon 16/20, Rare 0/20`, plus per-rarity totals.
+Stacks that overshoot a completion report the leftovers (`— 3 fragment(s) left over`), and stacks for already-completed cards are flagged once per session instead of being silently skipped. Switching characters resets the mod's inventory tracking, so the previous character's stacks never linger. At login, the full collection is exported to the Toolbox log (not chat), grouped by card type and alphabetical within each group, one line per card with all rarities, e.g. `Akalath Travan (Monster) Common 7/20, Uncommon 16/20, Rare 0/20`, plus per-rarity totals.
 
 Chat shows the card name, rarity, and collection progress after the consume, e.g. `Consumed 5x Card Fragment - Legate Mureksark (Common) — collection 15/20`. The Toolbox log keeps the item id too. The consumed line waits up to 2.5 seconds for the server's count update, so the number shown is server-confirmed; if no update arrives in time, the line shows the predicted count marked `(unconfirmed)`. An `(unconfirmed)` line (or a collection window that looks stale after a completion) usually means the game UI missed the update — relogging the character forces a resync.
 
