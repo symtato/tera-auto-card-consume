@@ -44,7 +44,8 @@ v4, `C_USE_ITEM` v3).
 The quantity dialog is purely client-side — right-click sends no packet
 (the 62-byte opcode 30152 in debug logs is the hover tooltip request) —
 so the dialog cannot be intercepted. Instead, `eat`/`auto` bypass it
-entirely by replaying your last real `C_USE_ITEM` as a template.
+entirely by constructing the `C_USE_ITEM` packet itself (gameId, item,
+amount, position) — no item needs to be used manually first.
 
 ## How it works
 
@@ -94,11 +95,8 @@ Auto-consume and `/8 eatcards` defer the same way.
 
 ## First run
 
-In practice there is no setup step: the module captures its packet
-template from the first item you use each session (any item, not just a
-card), which has normally already happened by the time card fragments
-drop. Only if it ever says "No item-use template yet" do you need to
-use an item once manually, then:
+There is no setup step: the module builds its own item-use packets,
+so eating and box opening work immediately at login. Then:
 
 - `/8 eat` — consume card stacks automatically as they appear in
   inventory (on by default; persists across restarts; `/8 eat off`

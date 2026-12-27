@@ -1,11 +1,11 @@
 {
   "files": {
-    "index.js": "44d952e2595aa46f3250b1db560d101108d92df87146768c8d66f0dbd2eb06f7",
-    "module.json": "69a35154ddb7b641c96d1c392c085a1907c3a09f0278e950f914c17e3fc5abf4",
-    "README.md": "5a27378a9400085ba004e040eb5a7c928cea2e187ed320e12f5ef850404e7030",
+    "index.js": "28820ae719cb6ba387aaa809a477b14ec0e46780723471fed68055e719fd441b",
+    "module.json": "6bc3e02eeacaffa7ff8bb846807823013a8455c78946d38592aba7ecc683acef",
+    "README.md": "60f9d896b14fea87187dc0306e57b25112e16d7d446da97ae1014e9d65665566",
     "module_settings_migrator.js": "3c3e69cb7b8e822650f8d31fdc0aafe8452a2ada21a99ba0b3909eee1b64c080",
     "card-fragments.json": "ad8c0979847067d77e3cef982b2a55e5f75153a2acba067cd485450e05086e4e",
-    "ui.html": "b2756ab9968320e89504532c0d954a586fb5349eab7238c213f6459e7154fc45",
+    "ui.html": "7beb76f1b305c39ffa9bf73ead41b8adffeabc8480dfc6bcebe9c72de41a7eab",
     "config.json": {
       "hash": "0488c1b7c7ded538fda1adca4b6a38586c068bdb86a0b35095ccaaf61acbe79b",
       "overwrite": false
