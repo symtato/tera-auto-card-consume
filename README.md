@@ -11,7 +11,7 @@ stacks without the quantity dialog.
      inventory (on by default; `/8 eat off` to stop; persists across
      restarts), or
    - `/8 eatcards` — consume every card stack in your inventory now.
-3. `/8 autocard ui` — adjust your preferences for the mod in the
+3. `/8 autocard ui` — in-game settings window — adjust your preferences for the mod in the
    settings window (or click [Click Here] in the login message).
 
 All 589 Ascendant card fragment ids and names are baked in, no
@@ -64,7 +64,7 @@ Click [Yes] to eat that stack or [No] to keep it (or type
 No keeps it and doesn't
 ask again for it this session. Manually right-click consuming a rare
 yourself is never prompted. Turn off "Ask before consuming rare stacks" in the settings
-(`/8 autocard settings` or `/8 autocard ui`) to eat rares silently;
+(`/8 autocard settings` or `/8 autocard ui` — in-game settings window) to eat rares silently;
 `confirmRare` in `config.json` sets the fresh-install default.
 
 The server rejects a consume larger than the collection still needs
@@ -113,7 +113,7 @@ stray non-card can't be learned by accident.
 
 `/8 autocard settings` prints the same settings into proxy chat,
 each with clickable [Enable] / [Disable] buttons — no
-alt-tab needed. In Toolbox GUI mode, `/8 autocard ui` opens a
+alt-tab needed. In Toolbox GUI mode, `/8 autocard ui` — in-game settings window opens a
 custom window in front of the game with three tabs: Settings (all
 toggles), Session Stats (cards consumed this session, grouped by
 category), and About (every command and alias). Turning chat colors
@@ -136,7 +136,7 @@ none of it is necessary for normal use.
 - `/8 autocard eat` — consume all card stacks in inventory now (alias: `/8 eatcards`)
 - `/8 autocard on` / `off` — enable/disable
 - `/8 autocard settings` — print all settings in proxy chat with clickable [Enable] / [Disable] buttons
-- `/8 autocard ui` — open the settings window (Toolbox GUI mode)
+- `/8 autocard ui` — in-game settings window — open the settings window (Toolbox GUI mode)
 - `/8 rare yes` / `/8 rare no` — answer a rare-stack prompt by typing instead of clicking
 - `/8 autocard learn` — record the next used item's id as a card
 - `/8 autocard cards` — list known card item ids

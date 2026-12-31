@@ -1187,7 +1187,7 @@ module.exports = function AutoCardConsume(mod) {
         mod.hook('C_REQUEST_NONDB_ITEM_INFO', '*', (event) => {
             if (event.item === 54270001) { answerRare('yes'); return false; }
             if (event.item === 54270002) { answerRare('no'); return false; }
-            if (event.item === 54270003) { openUi(); return false; }
+            if (event.item === 54270003) { openGui('settings'); return false; }
             if (event.item === 54270004) { openAllBoxes(); return false; }
             const panelIndex = panelButtonIds.indexOf(event.item);
             if (panelIndex >= 0 && panelIndex < settingDefs.length * 2) {
@@ -1228,7 +1228,7 @@ module.exports = function AutoCardConsume(mod) {
     // NGSP's panel. Guarded so console-mode installs still load.
     // The Toolbox updater does not reliably refresh/add UI files,
     // so the page ships inside index.js and is written out on load.
-    const UI_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Auto Card Consume</title>\n<style>\n  body { background:#1e2126; color:#e8e8e8; font-family:Segoe UI, sans-serif; margin:0; }\n  header { background:#2c2f33; padding:10px 14px; font-size:17px; font-weight:600; }\n  nav { display:flex; background:#23262b; }\n  nav button { flex:1; background:none; border:none; color:#b9bbbe; padding:10px; font-size:14px; cursor:pointer; border-bottom:3px solid transparent; }\n  nav button.active { color:#fff; border-bottom-color:#7cfc00; }\n  section { display:none; padding:14px; }\n  section.active { display:block; }\n  .row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #33373d; }\n  .toggle { background:#4f545c; color:#fff; border:none; border-radius:12px; padding:4px 14px; cursor:pointer; min-width:64px; }\n  .toggle.on { background:#43b581; }\n  h3 { color:#fff; font-weight:bold; margin:0; font-size:15px; }\n  .cat { border:1px solid #33373d; border-radius:8px; margin:14px 0; overflow:hidden; }\n  .cat h3 { background:#2c2f33; padding:8px 12px; border-bottom:1px solid #33373d; }\n  .cat .stat { padding:7px 12px; }\n  .cat .stat + .stat { border-top:1px solid #26292e; }\n  #ver { font-size:12px; color:#8e9297; font-weight:normal; }\n  .stat { display:flex; justify-content:space-between; padding:3px 0; }\n  .rare { color:#4da6ff; } .superior { color:#ffa500; } .uncommon { color:#7cfc00; }\n  code { background:#2c2f33; padding:1px 6px; border-radius:4px; }\n  .cmd { padding:6px 0; border-bottom:1px solid #33373d; }\n  .empty { color:#8e9297; }\n</style>\n</head>\n<body>\n<header>Auto Card Consume <span id=\"ver\">v1.7.30</span></header>\n<nav>\n  <button data-tab=\"settings\" class=\"active\">Settings</button>\n  <button data-tab=\"stats\">Session Stats</button>\n  <button data-tab=\"about\">About</button>\n</nav>\n<section id=\"settings\" class=\"active\"></section>\n<section id=\"stats\"></section>\n<section id=\"about\">\n  <div class=\"cmd\"><code>/8 eat</code> / <code>/8 eat off</code> \u2014 auto-consume card stacks as they appear (on by default)</div>\n  <div class=\"cmd\"><code>/8 eatcards</code> \u2014 consume every card stack in inventory now</div>\n  <div class=\"cmd\"><code>/8 autocard settings</code> \u2014 settings panel in proxy chat with clickable buttons</div>\n  <div class=\"cmd\"><code>/8 autocard ui</code> \u2014 open this window</div>\n  <div class=\"cmd\"><code>/8 rare yes</code> / <code>/8 rare no</code> \u2014 answer a rare-stack prompt by typing</div>\n  <div class=\"cmd\"><code>/8 autocard</code> \u2014 status</div>\n  <div class=\"cmd\"><code>/8 autocard on</code> / <code>off</code> \u2014 enable/disable the mod</div>\n  <div class=\"cmd\"><code>/8 autocard auto on|off</code> \u2014 alias of <code>/8 eat</code></div>\n  <div class=\"cmd\"><code>/8 autocard eat</code> \u2014 alias of <code>/8 eatcards</code></div>\n  <div class=\"cmd\"><code>/8 autocard learn</code> \u2014 record the next used item's id as a card</div>\n  <div class=\"cmd\"><code>/8 autocard cards</code> \u2014 list known card item ids</div>\n  <div class=\"cmd\"><code>/8 autocard forget &lt;id&gt;</code> \u2014 remove a learned card id</div>\n  <div class=\"cmd\"><code>/8 autocard debug [seconds]</code> \u2014 raw packet capture</div>\n  <div class=\"cmd\"><code>/8 autocard debuglogin</code> \u2014 capture packets at next login</div>\n</section>\n<script>\n  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {\n    document.querySelectorAll('nav button, section').forEach(el => el.classList.remove('active'));\n    b.classList.add('active');\n    document.getElementById(b.dataset.tab).classList.add('active');\n  });\n  // The mod pushes state by calling __renderState directly and\n  // polls __pending for toggle clicks: tera-mod-ui's IPC handshake\n  // does not reach the mod on Ascendant's Toolbox build.\n  window.__pending = [];\n  window.__renderState = (state) => {\n    if (state.version) document.getElementById('ver').textContent = 'v' + state.version;\n    const s = document.getElementById('settings');\n    s.innerHTML = '';\n    state.settings.forEach((def, i) => {\n      const row = document.createElement('div'); row.className = 'row';\n      const label = document.createElement('span'); label.textContent = def.label;\n      const btn = document.createElement('button');\n      btn.className = 'toggle' + (def.value ? ' on' : '');\n      btn.textContent = def.value ? 'ON' : 'OFF';\n      btn.onclick = () => window.__pending.push([i, !def.value]);\n      row.append(label, btn); s.append(row);\n    });\n    const st = document.getElementById('stats');\n    st.innerHTML = '';\n    if (!state.stats.length) { st.innerHTML = '<p class=\"empty\">No cards consumed yet this session.</p>'; return; }\n    let lastCat = '', box = null;\n    state.stats.forEach(entry => {\n      if (entry.category !== lastCat) {\n        lastCat = entry.category;\n        box = document.createElement('div'); box.className = 'cat';\n        const h = document.createElement('h3'); h.textContent = lastCat;\n        box.append(h); st.append(box);\n      }\n      const row = document.createElement('div'); row.className = 'stat';\n      const name = document.createElement('span');\n      name.textContent = entry.name + ' (' + entry.rarity + ')';\n      if (entry.rarity !== 'Common') name.className = entry.rarity.toLowerCase();\n      const amt = document.createElement('span'); amt.textContent = entry.amount + 'x';\n      row.append(name, amt); box.append(row);\n    });\n  };\n</script>\n</body>\n</html>\n";
+    const UI_HTML = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Auto Card Consume</title>\n<style>\n  body { background:#1e2126; color:#e8e8e8; font-family:Segoe UI, sans-serif; margin:0; }\n  header { background:#2c2f33; padding:10px 14px; font-size:17px; font-weight:600; }\n  nav { display:flex; background:#23262b; }\n  nav button { flex:1; background:none; border:none; color:#b9bbbe; padding:10px; font-size:14px; cursor:pointer; border-bottom:3px solid transparent; }\n  nav button.active { color:#fff; border-bottom-color:#7cfc00; }\n  section { display:none; padding:14px; }\n  section.active { display:block; }\n  .row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #33373d; }\n  .toggle { background:#4f545c; color:#fff; border:none; border-radius:12px; padding:4px 14px; cursor:pointer; min-width:64px; }\n  .toggle.on { background:#43b581; }\n  h3 { color:#fff; font-weight:bold; margin:0; font-size:15px; }\n  .cat { border:1px solid #33373d; border-radius:8px; margin:14px 0; overflow:hidden; }\n  .cat h3 { background:#2c2f33; padding:8px 12px; border-bottom:1px solid #33373d; }\n  .cat .stat { padding:7px 12px; }\n  .cat .stat + .stat { border-top:1px solid #26292e; }\n  #ver { font-size:12px; color:#8e9297; font-weight:normal; }\n  .stat { display:flex; justify-content:space-between; padding:3px 0; }\n  .rare { color:#4da6ff; } .superior { color:#ffa500; } .uncommon { color:#7cfc00; }\n  code { background:#2c2f33; padding:1px 6px; border-radius:4px; }\n  .cmd { padding:6px 0; border-bottom:1px solid #33373d; }\n  .empty { color:#8e9297; }\n</style>\n</head>\n<body>\n<header>Auto Card Consume <span id=\"ver\">v1.7.31</span></header>\n<nav>\n  <button data-tab=\"settings\" class=\"active\">Settings</button>\n  <button data-tab=\"stats\">Session Stats</button>\n  <button data-tab=\"about\">About</button>\n</nav>\n<section id=\"settings\" class=\"active\"></section>\n<section id=\"stats\"></section>\n<section id=\"about\">\n  <div class=\"cmd\"><code>/8 eat</code> / <code>/8 eat off</code> \u2014 auto-consume card stacks as they appear (on by default)</div>\n  <div class=\"cmd\"><code>/8 eatcards</code> \u2014 consume every card stack in inventory now</div>\n  <div class=\"cmd\"><code>/8 autocard settings</code> \u2014 settings panel in proxy chat with clickable buttons</div>\n  <div class=\"cmd\"><code>/8 autocard ui</code> \u2014 open this window</div>\n  <div class=\"cmd\"><code>/8 rare yes</code> / <code>/8 rare no</code> \u2014 answer a rare-stack prompt by typing</div>\n  <div class=\"cmd\"><code>/8 autocard</code> \u2014 status</div>\n  <div class=\"cmd\"><code>/8 autocard on</code> / <code>off</code> \u2014 enable/disable the mod</div>\n  <div class=\"cmd\"><code>/8 autocard auto on|off</code> \u2014 alias of <code>/8 eat</code></div>\n  <div class=\"cmd\"><code>/8 autocard eat</code> \u2014 alias of <code>/8 eatcards</code></div>\n  <div class=\"cmd\"><code>/8 autocard learn</code> \u2014 record the next used item's id as a card</div>\n  <div class=\"cmd\"><code>/8 autocard cards</code> \u2014 list known card item ids</div>\n  <div class=\"cmd\"><code>/8 autocard forget &lt;id&gt;</code> \u2014 remove a learned card id</div>\n  <div class=\"cmd\"><code>/8 autocard debug [seconds]</code> \u2014 raw packet capture</div>\n  <div class=\"cmd\"><code>/8 autocard debuglogin</code> \u2014 capture packets at next login</div>\n</section>\n<script>\n  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {\n    document.querySelectorAll('nav button, section').forEach(el => el.classList.remove('active'));\n    b.classList.add('active');\n    document.getElementById(b.dataset.tab).classList.add('active');\n  });\n  // The mod pushes state by calling __renderState directly and\n  // polls __pending for toggle clicks: tera-mod-ui's IPC handshake\n  // does not reach the mod on Ascendant's Toolbox build.\n  window.__pending = [];\n  window.__renderState = (state) => {\n    if (state.version) document.getElementById('ver').textContent = 'v' + state.version;\n    const s = document.getElementById('settings');\n    s.innerHTML = '';\n    state.settings.forEach((def, i) => {\n      const row = document.createElement('div'); row.className = 'row';\n      const label = document.createElement('span'); label.textContent = def.label;\n      const btn = document.createElement('button');\n      btn.className = 'toggle' + (def.value ? ' on' : '');\n      btn.textContent = def.value ? 'ON' : 'OFF';\n      btn.onclick = () => window.__pending.push([i, !def.value]);\n      row.append(label, btn); s.append(row);\n    });\n    const st = document.getElementById('stats');\n    st.innerHTML = '';\n    if (!state.stats.length) { st.innerHTML = '<p class=\"empty\">No cards consumed yet this session.</p>'; return; }\n    let lastCat = '', box = null;\n    state.stats.forEach(entry => {\n      if (entry.category !== lastCat) {\n        lastCat = entry.category;\n        box = document.createElement('div'); box.className = 'cat';\n        const h = document.createElement('h3'); h.textContent = lastCat;\n        box.append(h); st.append(box);\n      }\n      const row = document.createElement('div'); row.className = 'stat';\n      const name = document.createElement('span');\n      name.textContent = entry.name + ' (' + entry.rarity + ')';\n      if (entry.rarity !== 'Common') name.className = entry.rarity.toLowerCase();\n      const amt = document.createElement('span'); amt.textContent = entry.amount + 'x';\n      row.append(name, amt); box.append(row);\n    });\n  };\n</script>\n</body>\n</html>\n";
     try { require('fs').writeFileSync(require('path').join(mod.info.path, 'ui.html'), UI_HTML); } catch (e) { /* read-only install */ }
     let ui = null;
     function uiState() {
@@ -1335,7 +1335,71 @@ module.exports = function AutoCardConsume(mod) {
         mod.command.add('eat', typed((arg) => setAutoEat(String(arg || 'on').toLowerCase() !== 'off')));
         mod.command.add('autoeatcards', typed((arg) => setAutoEat(String(arg || 'on').toLowerCase() !== 'off')));
         mod.command.add('rare', typed((arg) => answerRare(String(arg || '').toLowerCase())));
-        mod.command.add('autocard', typed((arg, arg2, arg3) => {
+    
+    // --- In-game GUI (announcement window, technique from fps-utils) ---
+    // S_ANNOUNCE_UPDATE_NOTIFICATION renders HTML natively in game;
+    // admincommand: links are dead in chat but clickable here, and
+    // the C_ADMIN hook turns them back into commands.
+    mod.hook('C_ADMIN', 1, (event) => {
+        if (!event.command || !event.command.includes('autocard gui')) return;
+        for (const cmd of event.command.split(';')) {
+            const c = cmd.trim().replace(/^\//, '');
+            if (c.startsWith('autocard gui')) {
+                const parts = c.split(/\s+/);
+                guiCommand(parts[2], parts[3]);
+            }
+        }
+        return false;
+    });
+    function guiLink(cmd, text, color) {
+        return `<a href="admincommand:/@autocard gui ${cmd};">` +
+            `<font color="${color}" size="+18">${text}</font></a>`;
+    }
+    function openGui(page) {
+        const nav = guiLink('settings', '[Settings]', '#FFD700') + '&nbsp;&nbsp;' +
+            guiLink('stats', '[Session Stats]', '#FFD700') + '&nbsp;&nbsp;' +
+            guiLink('about', '[About]', '#FFD700') + '<br><br>';
+        let body = nav;
+        if (page === 'stats') {
+            const stats = uiState().stats;
+            if (!stats.length) body += '<font size="+18">No cards consumed yet this session.</font>';
+            let lastCat = '';
+            for (const e of stats) {
+                if (e.category !== lastCat) { lastCat = e.category; body += `<br><font color="#FFFFFF" size="+20"><b>${lastCat}</b></font><br>`; }
+                const color = e.rarity === 'Superior' ? '#FFA500' : e.rarity === 'Rare' ? '#4DA6FF' : e.rarity === 'Uncommon' ? '#7CFC00' : '#E8E8E8';
+                body += `<font color="${color}" size="+18">${e.name} (${e.rarity})</font><font size="+18"> - ${e.amount}x</font><br>`;
+            }
+        } else if (page === 'about') {
+            body += '<font size="+18">/8 eat / /8 eat off - auto-consume card stacks<br>' +
+                '/8 eatcards - consume every card stack now<br>' +
+                '/8 autocard ui - this window<br>' +
+                '/8 autocard settings - chat settings panel<br>' +
+                '/8 rare yes / /8 rare no - answer rare prompt<br>' +
+                '/8 autocard - status</font>';
+        } else {
+            settingDefs.forEach(([, label, get], i) => {
+                const on = !!get();
+                body += `<font size="+18">${label}: </font>` +
+                    `<font color="${on ? '#7CFC00' : '#FF6B6B'}" size="+18">${on ? 'ON' : 'OFF'}</font> ` +
+                    (on ? guiLink('toggle ' + i, '[Disable]', '#FF6B6B')
+                        : guiLink('toggle ' + i, '[Enable]', '#7CFC00')) + '<br>';
+            });
+        }
+        try {
+            mod.toClient('S_ANNOUNCE_UPDATE_NOTIFICATION', 1, {
+                id: 0, title: 'Auto Card Consume', body,
+            });
+        } catch (e) { log('GUI open failed:', e && e.message); }
+    }
+    function guiCommand(page, arg) {
+        if (page === 'toggle') {
+            const def = settingDefs[Number(arg)];
+            if (def) { def[3](!def[2]()); saveSettings(); }
+            openGui('settings');
+        } else openGui(page || 'settings');
+    }
+
+    mod.command.add('autocard', typed((arg, arg2, arg3) => {
             switch ((arg || '').toLowerCase()) {
                 case 'on':
                     setEnabled(true);
@@ -1370,7 +1434,13 @@ module.exports = function AutoCardConsume(mod) {
                     printSettingsPanel();
                     break;
                 case 'ui':
+                    openGui('settings');
+                    break;
+                case 'oldui':
                     openUi();
+                    break;
+                case 'gui':
+                    guiCommand(String(arg2 || 'settings').toLowerCase(), arg3);
                     break;
                 case 'rare':
                     answerRare(String(arg2 || '').toLowerCase(), arg3 ? String(arg3) : undefined);
