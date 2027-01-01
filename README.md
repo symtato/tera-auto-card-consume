@@ -10,7 +10,8 @@ stacks without the quantity dialog.
    - `/8 eat` — auto-consume card stacks as they appear in your
      inventory (on by default; `/8 eat off` to stop; persists across
      restarts), or
-   - `/8 eatcards` — consume every card stack in your inventory now.
+   - `/8 eatcards` — consume every card stack now
+- `/8 cardbox` — open all card boxes in inventory (same as clicking [Open All]) — consume every card stack in your inventory now.
 3. `/8 autocard ui` — in-game settings window — adjust your preferences for the mod in the
    settings window (or click [Click Here] in the login message).
 
